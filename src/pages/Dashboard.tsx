@@ -95,17 +95,29 @@ const Dashboard = () => {
   const loadChatHistory = async (currentSessionId: string = sessionId) => {
     try {
       setIsLoading(true);
+      const url = `${historyUrl}?sessionId=${encodeURIComponent(currentSessionId)}`;
       console.log("Loading chat history for session:", currentSessionId);
-      console.log("History URL:", `${historyUrl}?sessionId=${currentSessionId}`);
+      console.log("Full URL:", url);
       
-      const response = await fetch(`${historyUrl}?sessionId=${currentSessionId}`);
+      const response = await fetch(url);
       console.log("Response status:", response.status);
-      console.log("Response headers:", response.headers);
+      console.log("Response headers:", Object.fromEntries(response.headers.entries()));
       
       if (response.ok) {
-        const historyData = await response.json();
-        console.log("Raw chat history response:", historyData);
-        console.log("Response type:", typeof historyData);
+        const responseText = await response.text();
+        console.log("Raw response text:", responseText);
+        
+        let historyData;
+        try {
+          historyData = JSON.parse(responseText);
+        } catch (parseError) {
+          console.error("JSON parse error:", parseError);
+          console.log("Response was not valid JSON:", responseText);
+          return;
+        }
+        
+        console.log("Parsed history data:", historyData);
+        console.log("Data type:", typeof historyData);
         console.log("Is array:", Array.isArray(historyData));
         
         if (Array.isArray(historyData) && historyData.length > 0) {
@@ -120,18 +132,18 @@ const Dashboard = () => {
             sender: item.sender || "user",
           }));
           setMessages(loadedMessages);
-          console.log("Loaded messages:", loadedMessages);
+          console.log("Successfully loaded messages:", loadedMessages);
         } else {
           console.log("No messages found or empty array");
           setMessages([]);
         }
       } else {
-        console.log("Response not ok:", response.statusText);
+        console.error("Response not ok:", response.status, response.statusText);
         const errorText = await response.text();
-        console.log("Error response:", errorText);
+        console.error("Error response:", errorText);
       }
     } catch (error) {
-      console.log("Could not load chat history:", error);
+      console.error("Failed to load chat history:", error);
       setMessages([]);
     } finally {
       setIsLoading(false);
