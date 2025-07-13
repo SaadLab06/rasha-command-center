@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, Image, Settings, Check, X, Clock, MessageSquarePlus } from "lucide-react";
+import { Send, Mic, Image, Settings, Check, X, Clock, MessageSquarePlus, History, ChevronLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -17,18 +17,28 @@ interface Message {
   sender: "user" | "ai";
 }
 
+interface ChatSession {
+  chat_id: string;
+  last_activity: string;
+  message_count: number;
+}
+
 const Dashboard = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
+  const [showChatHistory, setShowChatHistory] = useState(false);
+  const [currentChatId, setCurrentChatId] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   const webhookUrl = localStorage.getItem("webhookUrl") || "https://saadzd.app.n8n.cloud/webhook/getmsg";
   const historyUrl = localStorage.getItem("chatHistoryUrl") || "https://saadzd.app.n8n.cloud/webhook/get-history";
+  const listChatsUrl = localStorage.getItem("listChatsUrl") || "https://saadzd.app.n8n.cloud/webhook/list-chats";
   
   // Generate a persistent session ID based on device characteristics
   const generateDeviceFingerprint = () => {
@@ -75,7 +85,12 @@ const Dashboard = () => {
 
   useEffect(() => {
     loadChatHistory();
+    loadChatSessions();
   }, []);
+
+  useEffect(() => {
+    setCurrentChatId(sessionId);
+  }, [sessionId]);
 
   const loadChatHistory = async (currentSessionId: string = sessionId) => {
     try {
@@ -110,6 +125,32 @@ const Dashboard = () => {
     }
   };
 
+  const loadChatSessions = async () => {
+    try {
+      const response = await fetch(listChatsUrl);
+      if (response.ok) {
+        const sessions = await response.json();
+        if (Array.isArray(sessions)) {
+          setChatSessions(sessions);
+        }
+      }
+    } catch (error) {
+      console.log("Could not load chat sessions:", error);
+    }
+  };
+
+  const selectChat = (chatId: string) => {
+    setSessionId(chatId);
+    localStorage.setItem("sessionId", chatId);
+    loadChatHistory(chatId);
+    setShowChatHistory(false);
+    
+    toast({
+      title: "Chat loaded",
+      description: `Switched to chat: ${chatId}`,
+    });
+  };
+
   const startNewChat = () => {
     const deviceFingerprint = generateDeviceFingerprint();
     const newSessionId = `session_${deviceFingerprint}_${Date.now()}`;
@@ -118,9 +159,10 @@ const Dashboard = () => {
     setSessionId(newSessionId);
     localStorage.setItem("sessionId", newSessionId);
     
-    // Clear messages
+    // Clear messages and reload sessions
     setMessages([]);
     setInputText("");
+    loadChatSessions();
     
     toast({
       title: "New chat started",
@@ -376,6 +418,15 @@ const Dashboard = () => {
             <Button 
               variant="ghost" 
               size="sm"
+              onClick={() => setShowChatHistory(!showChatHistory)}
+              className="hover:bg-purple-100 dark:hover:bg-purple-900"
+            >
+              <History className="h-4 w-4 mr-2" />
+              Chat History
+            </Button>
+            <Button 
+              variant="ghost" 
+              size="sm"
               onClick={startNewChat}
               className="hover:bg-purple-100 dark:hover:bg-purple-900"
             >
@@ -391,6 +442,50 @@ const Dashboard = () => {
           </div>
         </div>
       </header>
+
+      {/* Chat History Sidebar */}
+      {showChatHistory && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm">
+          <div className="fixed left-0 top-0 h-full w-80 bg-white dark:bg-gray-800 shadow-xl">
+            <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Chat History</h3>
+              <Button 
+                variant="ghost" 
+                size="icon"
+                onClick={() => setShowChatHistory(false)}
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </Button>
+            </div>
+            
+            <div className="p-4 space-y-2 overflow-y-auto h-[calc(100vh-80px)]">
+              {chatSessions.length === 0 ? (
+                <p className="text-gray-500 dark:text-gray-400 text-center mt-8">
+                  No previous chats found
+                </p>
+              ) : (
+                chatSessions.map((session) => (
+                  <Button
+                    key={session.chat_id}
+                    variant={currentChatId === session.chat_id ? "default" : "ghost"}
+                    className="w-full justify-start text-left p-3 h-auto"
+                    onClick={() => selectChat(session.chat_id)}
+                  >
+                    <div className="flex flex-col items-start">
+                      <div className="font-medium truncate w-full">
+                        Chat: {session.chat_id.slice(-8)}
+                      </div>
+                      <div className="text-xs text-gray-500 dark:text-gray-400">
+                        {session.message_count} messages • {new Date(session.last_activity).toLocaleDateString()}
+                      </div>
+                    </div>
+                  </Button>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Chat Area */}
       <div className="flex flex-col h-[calc(100vh-80px)]">

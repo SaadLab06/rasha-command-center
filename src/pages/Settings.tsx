@@ -12,6 +12,7 @@ import { Link, useNavigate } from "react-router-dom";
 const Settings = () => {
   const [webhookUrl, setWebhookUrl] = useState("");
   const [chatHistoryUrl, setChatHistoryUrl] = useState("");
+  const [listChatsUrl, setListChatsUrl] = useState("");
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [testResult, setTestResult] = useState<"success" | "error" | null>(null);
   const { toast } = useToast();
@@ -20,6 +21,7 @@ const Settings = () => {
   useEffect(() => {
     const storedUrl = localStorage.getItem("webhookUrl");
     const storedHistoryUrl = localStorage.getItem("chatHistoryUrl");
+    const storedListChatsUrl = localStorage.getItem("listChatsUrl");
     
     if (storedUrl) {
       setWebhookUrl(storedUrl);
@@ -32,10 +34,16 @@ const Settings = () => {
     } else {
       setChatHistoryUrl("https://saadzd.app.n8n.cloud/webhook/get-history");
     }
+
+    if (storedListChatsUrl) {
+      setListChatsUrl(storedListChatsUrl);
+    } else {
+      setListChatsUrl("https://saadzd.app.n8n.cloud/webhook/list-chats");
+    }
   }, []);
 
   const handleSave = () => {
-    if (!webhookUrl.trim() || !chatHistoryUrl.trim()) {
+    if (!webhookUrl.trim() || !chatHistoryUrl.trim() || !listChatsUrl.trim()) {
       toast({
         title: "Invalid URLs",
         description: "Please enter valid webhook URLs.",
@@ -47,8 +55,10 @@ const Settings = () => {
     try {
       new URL(webhookUrl);
       new URL(chatHistoryUrl);
+      new URL(listChatsUrl);
       localStorage.setItem("webhookUrl", webhookUrl);
       localStorage.setItem("chatHistoryUrl", chatHistoryUrl);
+      localStorage.setItem("listChatsUrl", listChatsUrl);
       toast({
         title: "Settings Saved",
         description: "Your webhook URLs have been saved successfully.",
@@ -161,6 +171,17 @@ const Settings = () => {
                   value={chatHistoryUrl}
                   onChange={(e) => setChatHistoryUrl(e.target.value)}
                   placeholder="https://your-n8n-instance.com/webhook/get-history"
+                  className="font-mono text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="list-chats-url">List Chats Webhook URL</Label>
+                <Input
+                  id="list-chats-url"
+                  value={listChatsUrl}
+                  onChange={(e) => setListChatsUrl(e.target.value)}
+                  placeholder="https://your-n8n-instance.com/webhook/list-chats"
                   className="font-mono text-sm"
                 />
               </div>
