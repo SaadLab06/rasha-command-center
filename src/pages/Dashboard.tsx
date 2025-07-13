@@ -1,4 +1,3 @@
-
 import { useState, useRef, useEffect } from "react";
 import { Send, Mic, Image, Settings, Check, X, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,6 +37,8 @@ const Dashboard = () => {
 
   const sendToWebhook = async (message: Message) => {
     try {
+      console.log("Sending to webhook:", webhookUrl);
+      
       const formData = new FormData();
       
       if (message.type === "text") {
@@ -46,21 +47,38 @@ const Dashboard = () => {
       } else if (message.file) {
         formData.append("file", message.file);
         formData.append("type", message.type);
-        formData.append("message", message.content || "");
+        if (message.content) {
+          formData.append("message", message.content);
+        }
       }
       
       formData.append("timestamp", message.timestamp.toISOString());
+      formData.append("messageId", message.id);
+
+      console.log("FormData contents:");
+      for (let [key, value] of formData.entries()) {
+        console.log(key, value);
+      }
 
       const response = await fetch(webhookUrl, {
         method: "POST",
         body: formData,
       });
 
+      console.log("Response status:", response.status);
+      console.log("Response ok:", response.ok);
+
       if (response.ok) {
         updateMessageStatus(message.id, "sent");
         console.log("Message sent successfully to webhook");
+        toast({
+          title: "Message sent",
+          description: "Your message was delivered successfully.",
+        });
       } else {
-        throw new Error(`HTTP ${response.status}`);
+        const responseText = await response.text();
+        console.error("Response error:", responseText);
+        throw new Error(`HTTP ${response.status}: ${responseText}`);
       }
     } catch (error) {
       console.error("Failed to send message:", error);
