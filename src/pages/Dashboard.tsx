@@ -1,0 +1,298 @@
+
+import { useState, useRef, useEffect } from "react";
+import { Send, Mic, Image, Settings, Check, X, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card } from "@/components/ui/card";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { useToast } from "@/hooks/use-toast";
+import { Link } from "react-router-dom";
+
+interface Message {
+  id: string;
+  content: string;
+  type: "text" | "voice" | "image";
+  timestamp: Date;
+  status: "sending" | "sent" | "failed";
+  file?: File;
+}
+
+const Dashboard = () => {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [inputText, setInputText] = useState("");
+  const [isRecording, setIsRecording] = useState(false);
+  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
+
+  const webhookUrl = localStorage.getItem("webhookUrl") || "https://saadzd.app.n8n.cloud/webhook/getmsg";
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  const sendToWebhook = async (message: Message) => {
+    try {
+      const formData = new FormData();
+      
+      if (message.type === "text") {
+        formData.append("message", message.content);
+        formData.append("type", "text");
+      } else if (message.file) {
+        formData.append("file", message.file);
+        formData.append("type", message.type);
+        formData.append("message", message.content || "");
+      }
+      
+      formData.append("timestamp", message.timestamp.toISOString());
+
+      const response = await fetch(webhookUrl, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (response.ok) {
+        updateMessageStatus(message.id, "sent");
+        console.log("Message sent successfully to webhook");
+      } else {
+        throw new Error(`HTTP ${response.status}`);
+      }
+    } catch (error) {
+      console.error("Failed to send message:", error);
+      updateMessageStatus(message.id, "failed");
+      toast({
+        title: "Failed to send message",
+        description: "Please check your connection and try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const updateMessageStatus = (messageId: string, status: Message["status"]) => {
+    setMessages(prev => 
+      prev.map(msg => 
+        msg.id === messageId ? { ...msg, status } : msg
+      )
+    );
+  };
+
+  const addMessage = (content: string, type: Message["type"], file?: File) => {
+    const newMessage: Message = {
+      id: Date.now().toString(),
+      content,
+      type,
+      timestamp: new Date(),
+      status: "sending",
+      file,
+    };
+
+    setMessages(prev => [...prev, newMessage]);
+    sendToWebhook(newMessage);
+  };
+
+  const handleSendText = () => {
+    if (inputText.trim()) {
+      addMessage(inputText, "text");
+      setInputText("");
+    }
+  };
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSendText();
+    }
+  };
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const audioChunks: Blob[] = [];
+
+      recorder.ondataavailable = (event) => {
+        audioChunks.push(event.data);
+      };
+
+      recorder.onstop = () => {
+        const audioBlob = new Blob(audioChunks, { type: "audio/wav" });
+        const audioFile = new File([audioBlob], `voice-${Date.now()}.wav`, { type: "audio/wav" });
+        addMessage("Voice message", "voice", audioFile);
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      recorder.start();
+      setMediaRecorder(recorder);
+      setIsRecording(true);
+    } catch (error) {
+      console.error("Error accessing microphone:", error);
+      toast({
+        title: "Microphone Error",
+        description: "Unable to access microphone. Please check permissions.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+      mediaRecorder.stop();
+      setMediaRecorder(null);
+      setIsRecording(false);
+    }
+  };
+
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      addMessage(`Image: ${file.name}`, "image", file);
+    }
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const getStatusIcon = (status: Message["status"]) => {
+    switch (status) {
+      case "sending":
+        return <Clock className="h-3 w-3 text-gray-400 animate-spin" />;
+      case "sent":
+        return <Check className="h-3 w-3 text-green-500" />;
+      case "failed":
+        return <X className="h-3 w-3 text-red-500" />;
+    }
+  };
+
+  const getMessageIcon = (type: Message["type"]) => {
+    switch (type) {
+      case "voice":
+        return <Mic className="h-4 w-4 text-blue-500" />;
+      case "image":
+        return <Image className="h-4 w-4 text-purple-500" />;
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-100 dark:from-gray-900 dark:to-gray-800 transition-colors duration-300">
+      {/* Header */}
+      <header className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-b border-gray-200 dark:border-gray-700 px-6 py-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center space-x-3">
+            <div className="w-10 h-10 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center">
+              <span className="text-white font-bold text-lg">R</span>
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-gray-900 dark:text-white">Rasha Assistant</h1>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Your personal AI assistant</p>
+            </div>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Link to="/settings">
+              <Button variant="ghost" size="icon">
+                <Settings className="h-5 w-5" />
+              </Button>
+            </Link>
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+
+      {/* Chat Area */}
+      <div className="flex flex-col h-[calc(100vh-80px)]">
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full text-center">
+              <div className="w-20 h-20 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center mb-4">
+                <span className="text-white font-bold text-2xl">R</span>
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+                Welcome to Rasha Assistant
+              </h2>
+              <p className="text-gray-500 dark:text-gray-400 max-w-md">
+                Start a conversation by sending a text message, voice note, or image. 
+                I'm here to help with whatever you need!
+              </p>
+            </div>
+          ) : (
+            messages.map((message) => (
+              <Card key={message.id} className="p-4 max-w-md ml-auto bg-gradient-to-r from-purple-500 to-blue-500 text-white shadow-lg hover:shadow-xl transition-shadow duration-200 animate-fade-in">
+                <div className="flex items-start space-x-3">
+                  {getMessageIcon(message.type)}
+                  <div className="flex-1">
+                    <p className="break-words">{message.content}</p>
+                    <div className="flex items-center justify-between mt-2 text-xs text-white/80">
+                      <span>{message.timestamp.toLocaleTimeString()}</span>
+                      {getStatusIcon(message.status)}
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            ))
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* Input Area */}
+        <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-md border-t border-gray-200 dark:border-gray-700 p-4">
+          <div className="flex items-center space-x-3 max-w-4xl mx-auto">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => fileInputRef.current?.click()}
+              className="hover:bg-purple-100 dark:hover:bg-purple-900"
+            >
+              <Image className="h-5 w-5" />
+            </Button>
+            
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={isRecording ? stopRecording : startRecording}
+              className={`hover:bg-purple-100 dark:hover:bg-purple-900 ${
+                isRecording ? "bg-red-100 dark:bg-red-900 text-red-600" : ""
+              }`}
+            >
+              <Mic className={`h-5 w-5 ${isRecording ? "animate-pulse" : ""}`} />
+            </Button>
+
+            <div className="flex-1">
+              <Input
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyPress={handleKeyPress}
+                placeholder="Type your message..."
+                className="bg-white dark:bg-gray-700 border-gray-300 dark:border-gray-600 focus:border-purple-500 dark:focus:border-purple-400"
+              />
+            </div>
+
+            <Button
+              onClick={handleSendText}
+              disabled={!inputText.trim()}
+              className="bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 disabled:opacity-50"
+            >
+              <Send className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleImageUpload}
+        className="hidden"
+      />
+    </div>
+  );
+};
+
+export default Dashboard;
