@@ -143,11 +143,51 @@ const Dashboard = () => {
         // Handle AI response
         const responseData = await response.json();
         console.log("Webhook response:", responseData);
+        console.log("Response type:", typeof responseData);
+        console.log("Is array:", Array.isArray(responseData));
         
-        if (Array.isArray(responseData) && responseData.length > 0 && responseData[0].output) {
+        let aiMessage = "";
+        
+        // Handle different response formats from n8n
+        if (Array.isArray(responseData)) {
+          if (responseData.length > 0) {
+            // Check for output property (your workflow format)
+            if (responseData[0].output) {
+              aiMessage = responseData[0].output;
+            } 
+            // Check for direct text property 
+            else if (typeof responseData[0] === "string") {
+              aiMessage = responseData[0];
+            }
+            // Check for text property
+            else if (responseData[0].text) {
+              aiMessage = responseData[0].text;
+            }
+            // Use the entire object as string if it's the AI response
+            else if (responseData[0]) {
+              aiMessage = JSON.stringify(responseData[0]);
+            }
+          }
+        } 
+        // Handle direct string response
+        else if (typeof responseData === "string") {
+          aiMessage = responseData;
+        }
+        // Handle object with output property
+        else if (responseData?.output) {
+          aiMessage = responseData.output;
+        }
+        // Handle object with text property
+        else if (responseData?.text) {
+          aiMessage = responseData.text;
+        }
+        
+        console.log("Extracted AI message:", aiMessage);
+        
+        if (aiMessage && aiMessage.trim()) {
           const aiResponse: Message = {
             id: `ai_${Date.now()}`,
-            content: responseData[0].output,
+            content: aiMessage,
             type: "text",
             timestamp: new Date(),
             status: "sent",
@@ -161,8 +201,9 @@ const Dashboard = () => {
             description: "Your message was delivered and Rasha responded.",
           });
         } else {
+          console.log("No AI message found in response");
           toast({
-            title: "Message sent",
+            title: "Message sent", 
             description: "Your message was delivered successfully.",
           });
         }
