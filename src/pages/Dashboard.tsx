@@ -189,31 +189,22 @@ const Dashboard = () => {
     try {
       console.log("Sending to webhook:", webhookUrl);
       
-      const formData = new FormData();
-      
-      if (message.type === "text") {
-        formData.append("message", message.content);
-        formData.append("type", "text");
-      } else if (message.file) {
-        formData.append("file", message.file);
-        formData.append("type", message.type);
-        if (message.content) {
-          formData.append("message", message.content);
-        }
-      }
-      
-      formData.append("timestamp", message.timestamp.toISOString());
-      formData.append("messageId", message.id);
-      formData.append("sessionId", sessionId);
+      const payload = {
+        message: message.content,
+        type: message.type,
+        timestamp: message.timestamp.toISOString(),
+        messageId: message.id,
+        sessionId: sessionId
+      };
 
-      console.log("FormData contents:");
-      for (let [key, value] of formData.entries()) {
-        console.log(key, value);
-      }
+      console.log("Sending payload:", payload);
 
       const response = await fetch(webhookUrl, {
         method: "POST",
-        body: formData,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
       });
 
       console.log("Response status:", response.status);
