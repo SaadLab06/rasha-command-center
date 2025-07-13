@@ -11,6 +11,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 const Settings = () => {
   const [webhookUrl, setWebhookUrl] = useState("");
+  const [chatHistoryUrl, setChatHistoryUrl] = useState("");
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [testResult, setTestResult] = useState<"success" | "error" | null>(null);
   const { toast } = useToast();
@@ -18,18 +19,26 @@ const Settings = () => {
 
   useEffect(() => {
     const storedUrl = localStorage.getItem("webhookUrl");
+    const storedHistoryUrl = localStorage.getItem("chatHistoryUrl");
+    
     if (storedUrl) {
       setWebhookUrl(storedUrl);
     } else {
       setWebhookUrl("https://saadzd.app.n8n.cloud/webhook/getmsg");
     }
+    
+    if (storedHistoryUrl) {
+      setChatHistoryUrl(storedHistoryUrl);
+    } else {
+      setChatHistoryUrl("https://saadzd.app.n8n.cloud/webhook/get-history");
+    }
   }, []);
 
   const handleSave = () => {
-    if (!webhookUrl.trim()) {
+    if (!webhookUrl.trim() || !chatHistoryUrl.trim()) {
       toast({
-        title: "Invalid URL",
-        description: "Please enter a valid webhook URL.",
+        title: "Invalid URLs",
+        description: "Please enter valid webhook URLs.",
         variant: "destructive",
       });
       return;
@@ -37,15 +46,17 @@ const Settings = () => {
 
     try {
       new URL(webhookUrl);
+      new URL(chatHistoryUrl);
       localStorage.setItem("webhookUrl", webhookUrl);
+      localStorage.setItem("chatHistoryUrl", chatHistoryUrl);
       toast({
         title: "Settings Saved",
-        description: "Your webhook URL has been saved successfully.",
+        description: "Your webhook URLs have been saved successfully.",
       });
     } catch (error) {
       toast({
-        title: "Invalid URL",
-        description: "Please enter a valid webhook URL.",
+        title: "Invalid URLs",
+        description: "Please enter valid webhook URLs.",
         variant: "destructive",
       });
     }
@@ -133,12 +144,23 @@ const Settings = () => {
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="webhook-url">Webhook URL</Label>
+                <Label htmlFor="webhook-url">Message Webhook URL</Label>
                 <Input
                   id="webhook-url"
                   value={webhookUrl}
                   onChange={(e) => setWebhookUrl(e.target.value)}
-                  placeholder="https://your-n8n-instance.com/webhook/endpoint"
+                  placeholder="https://your-n8n-instance.com/webhook/getmsg"
+                  className="font-mono text-sm"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="chat-history-url">Chat History Webhook URL</Label>
+                <Input
+                  id="chat-history-url"
+                  value={chatHistoryUrl}
+                  onChange={(e) => setChatHistoryUrl(e.target.value)}
+                  placeholder="https://your-n8n-instance.com/webhook/get-history"
                   className="font-mono text-sm"
                 />
               </div>
