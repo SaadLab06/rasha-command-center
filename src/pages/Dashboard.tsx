@@ -14,6 +14,7 @@ interface Message {
   timestamp: Date;
   status: "sending" | "sent" | "failed";
   file?: File;
+  sender: "user" | "ai";
 }
 
 const Dashboard = () => {
@@ -21,11 +22,18 @@ const Dashboard = () => {
   const [inputText, setInputText] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   const webhookUrl = localStorage.getItem("webhookUrl") || "https://saadzd.app.n8n.cloud/webhook/getmsg";
+  const historyUrl = localStorage.getItem("historyUrl") || "https://saadzd.app.n8n.cloud/webhook/get-history";
+  const sessionId = localStorage.getItem("sessionId") || (() => {
+    const newSessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    localStorage.setItem("sessionId", newSessionId);
+    return newSessionId;
+  })();
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -34,6 +42,37 @@ const Dashboard = () => {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  useEffect(() => {
+    loadChatHistory();
+  }, []);
+
+  const loadChatHistory = async () => {
+    try {
+      setIsLoading(true);
+      const response = await fetch(`${historyUrl}?sessionId=${sessionId}`);
+      
+      if (response.ok) {
+        const historyData = await response.json();
+        if (Array.isArray(historyData)) {
+          const loadedMessages: Message[] = historyData.map((item: any) => ({
+            id: item.id || Date.now().toString(),
+            content: item.content || item.message || "",
+            type: item.type || "text",
+            timestamp: new Date(item.timestamp || Date.now()),
+            status: "sent" as const,
+            file: undefined,
+            sender: item.sender || "user",
+          }));
+          setMessages(loadedMessages);
+        }
+      }
+    } catch (error) {
+      console.log("Could not load chat history:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const sendToWebhook = async (message: Message) => {
     try {
@@ -54,6 +93,7 @@ const Dashboard = () => {
       
       formData.append("timestamp", message.timestamp.toISOString());
       formData.append("messageId", message.id);
+      formData.append("sessionId", sessionId);
 
       console.log("FormData contents:");
       for (let [key, value] of formData.entries()) {
@@ -71,10 +111,33 @@ const Dashboard = () => {
       if (response.ok) {
         updateMessageStatus(message.id, "sent");
         console.log("Message sent successfully to webhook");
-        toast({
-          title: "Message sent",
-          description: "Your message was delivered successfully.",
-        });
+        
+        // Handle AI response
+        const responseData = await response.json();
+        console.log("Webhook response:", responseData);
+        
+        if (Array.isArray(responseData) && responseData.length > 0 && responseData[0].output) {
+          const aiResponse: Message = {
+            id: `ai_${Date.now()}`,
+            content: responseData[0].output,
+            type: "text",
+            timestamp: new Date(),
+            status: "sent",
+            sender: "ai",
+          };
+          
+          setMessages(prev => [...prev, aiResponse]);
+          
+          toast({
+            title: "Message sent",
+            description: "Your message was delivered and Rasha responded.",
+          });
+        } else {
+          toast({
+            title: "Message sent",
+            description: "Your message was delivered successfully.",
+          });
+        }
       } else {
         const responseText = await response.text();
         console.error("Response error:", responseText);
@@ -107,6 +170,7 @@ const Dashboard = () => {
       timestamp: new Date(),
       status: "sending",
       file,
+      sender: "user",
     };
 
     setMessages(prev => [...prev, newMessage]);
@@ -241,14 +305,26 @@ const Dashboard = () => {
             </div>
           ) : (
             messages.map((message) => (
-              <Card key={message.id} className="p-4 max-w-md ml-auto bg-gradient-to-r from-purple-500 to-blue-500 text-white shadow-lg hover:shadow-xl transition-shadow duration-200 animate-fade-in">
+              <Card 
+                key={message.id} 
+                className={`p-4 max-w-md shadow-lg hover:shadow-xl transition-shadow duration-200 animate-fade-in ${
+                  message.sender === "user" 
+                    ? "ml-auto bg-gradient-to-r from-purple-500 to-blue-500 text-white" 
+                    : "mr-auto bg-white dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-600"
+                }`}
+              >
                 <div className="flex items-start space-x-3">
-                  {getMessageIcon(message.type)}
+                  {message.sender === "ai" && (
+                    <div className="w-8 h-8 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center flex-shrink-0">
+                      <span className="text-white font-bold text-sm">R</span>
+                    </div>
+                  )}
+                  {message.sender === "user" && getMessageIcon(message.type)}
                   <div className="flex-1">
-                    <p className="break-words">{message.content}</p>
-                    <div className="flex items-center justify-between mt-2 text-xs text-white/80">
+                    <p className="break-words whitespace-pre-wrap">{message.content}</p>
+                    <div className="flex items-center justify-between mt-2 text-xs opacity-70">
                       <span>{message.timestamp.toLocaleTimeString()}</span>
-                      {getStatusIcon(message.status)}
+                      {message.sender === "user" && getStatusIcon(message.status)}
                     </div>
                   </div>
                 </div>
