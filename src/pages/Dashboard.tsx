@@ -96,12 +96,20 @@ const Dashboard = () => {
     try {
       setIsLoading(true);
       console.log("Loading chat history for session:", currentSessionId);
+      console.log("History URL:", `${historyUrl}?sessionId=${currentSessionId}`);
+      
       const response = await fetch(`${historyUrl}?sessionId=${currentSessionId}`);
+      console.log("Response status:", response.status);
+      console.log("Response headers:", response.headers);
       
       if (response.ok) {
         const historyData = await response.json();
-        console.log("Chat history response:", historyData);
+        console.log("Raw chat history response:", historyData);
+        console.log("Response type:", typeof historyData);
+        console.log("Is array:", Array.isArray(historyData));
+        
         if (Array.isArray(historyData) && historyData.length > 0) {
+          console.log("Processing messages:", historyData);
           const loadedMessages: Message[] = historyData.map((item: any) => ({
             id: item.id || Date.now().toString(),
             content: item.content || item.message || "",
@@ -114,8 +122,13 @@ const Dashboard = () => {
           setMessages(loadedMessages);
           console.log("Loaded messages:", loadedMessages);
         } else {
+          console.log("No messages found or empty array");
           setMessages([]);
         }
+      } else {
+        console.log("Response not ok:", response.statusText);
+        const errorText = await response.text();
+        console.log("Error response:", errorText);
       }
     } catch (error) {
       console.log("Could not load chat history:", error);
