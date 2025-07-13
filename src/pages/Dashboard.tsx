@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Mic, Image, Settings, Check, X, Clock } from "lucide-react";
+import { Send, Mic, Image, Settings, Check, X, Clock, MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -56,12 +56,14 @@ const Dashboard = () => {
     return Math.abs(hash).toString(36);
   };
 
-  const sessionId = localStorage.getItem("sessionId") || (() => {
-    const deviceFingerprint = generateDeviceFingerprint();
-    const newSessionId = `session_${deviceFingerprint}_${Date.now()}`;
-    localStorage.setItem("sessionId", newSessionId);
-    return newSessionId;
-  })();
+  const [sessionId, setSessionId] = useState(() => {
+    return localStorage.getItem("sessionId") || (() => {
+      const deviceFingerprint = generateDeviceFingerprint();
+      const newSessionId = `session_${deviceFingerprint}_${Date.now()}`;
+      localStorage.setItem("sessionId", newSessionId);
+      return newSessionId;
+    })();
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -75,14 +77,16 @@ const Dashboard = () => {
     loadChatHistory();
   }, []);
 
-  const loadChatHistory = async () => {
+  const loadChatHistory = async (currentSessionId: string = sessionId) => {
     try {
       setIsLoading(true);
-      const response = await fetch(`${historyUrl}?sessionId=${sessionId}`);
+      console.log("Loading chat history for session:", currentSessionId);
+      const response = await fetch(`${historyUrl}?sessionId=${currentSessionId}`);
       
       if (response.ok) {
         const historyData = await response.json();
-        if (Array.isArray(historyData)) {
+        console.log("Chat history response:", historyData);
+        if (Array.isArray(historyData) && historyData.length > 0) {
           const loadedMessages: Message[] = historyData.map((item: any) => ({
             id: item.id || Date.now().toString(),
             content: item.content || item.message || "",
@@ -93,13 +97,37 @@ const Dashboard = () => {
             sender: item.sender || "user",
           }));
           setMessages(loadedMessages);
+          console.log("Loaded messages:", loadedMessages);
+        } else {
+          setMessages([]);
         }
       }
     } catch (error) {
       console.log("Could not load chat history:", error);
+      setMessages([]);
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const startNewChat = () => {
+    const deviceFingerprint = generateDeviceFingerprint();
+    const newSessionId = `session_${deviceFingerprint}_${Date.now()}`;
+    
+    // Update session ID
+    setSessionId(newSessionId);
+    localStorage.setItem("sessionId", newSessionId);
+    
+    // Clear messages
+    setMessages([]);
+    setInputText("");
+    
+    toast({
+      title: "New chat started",
+      description: "You can now start a fresh conversation.",
+    });
+    
+    console.log("Started new chat with session:", newSessionId);
   };
 
   const sendToWebhook = async (message: Message) => {
@@ -345,6 +373,15 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="flex items-center space-x-2">
+            <Button 
+              variant="ghost" 
+              size="sm"
+              onClick={startNewChat}
+              className="hover:bg-purple-100 dark:hover:bg-purple-900"
+            >
+              <MessageSquarePlus className="h-4 w-4 mr-2" />
+              New Chat
+            </Button>
             <Link to="/settings">
               <Button variant="ghost" size="icon">
                 <Settings className="h-5 w-5" />
@@ -359,7 +396,12 @@ const Dashboard = () => {
       <div className="flex flex-col h-[calc(100vh-80px)]">
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          {messages.length === 0 ? (
+          {isLoading ? (
+            <div className="flex flex-col items-center justify-center h-full text-center">
+              <div className="w-8 h-8 border-4 border-purple-200 border-t-purple-500 rounded-full animate-spin mb-4"></div>
+              <p className="text-gray-500 dark:text-gray-400">Loading chat history...</p>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
               <div className="w-20 h-20 bg-gradient-to-r from-purple-500 to-blue-500 rounded-full flex items-center justify-center mb-4">
                 <span className="text-white font-bold text-2xl">R</span>
