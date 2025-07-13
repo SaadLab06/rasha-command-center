@@ -28,9 +28,37 @@ const Dashboard = () => {
   const { toast } = useToast();
 
   const webhookUrl = localStorage.getItem("webhookUrl") || "https://saadzd.app.n8n.cloud/webhook/getmsg";
-  const historyUrl = localStorage.getItem("historyUrl") || "https://saadzd.app.n8n.cloud/webhook/get-history";
+  const historyUrl = localStorage.getItem("chatHistoryUrl") || "https://saadzd.app.n8n.cloud/webhook/get-history";
+  
+  // Generate a persistent session ID based on device characteristics
+  const generateDeviceFingerprint = () => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    ctx?.fillText('fingerprint', 10, 10);
+    const canvasFingerprint = canvas.toDataURL();
+    
+    const deviceInfo = [
+      navigator.userAgent,
+      navigator.language,
+      screen.width + 'x' + screen.height,
+      new Date().getTimezoneOffset(),
+      canvasFingerprint.slice(-50) // Last 50 chars of canvas fingerprint
+    ].join('|');
+    
+    // Simple hash function
+    let hash = 0;
+    for (let i = 0; i < deviceInfo.length; i++) {
+      const char = deviceInfo.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash; // Convert to 32bit integer
+    }
+    
+    return Math.abs(hash).toString(36);
+  };
+
   const sessionId = localStorage.getItem("sessionId") || (() => {
-    const newSessionId = `session_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const deviceFingerprint = generateDeviceFingerprint();
+    const newSessionId = `session_${deviceFingerprint}_${Date.now()}`;
     localStorage.setItem("sessionId", newSessionId);
     return newSessionId;
   })();
